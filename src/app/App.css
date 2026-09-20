@@ -78,6 +78,14 @@ button,
   -webkit-user-select: none;
 }
 
+/* Fixed square tap target for the tempo nudge buttons, regardless of the
+   grid column width they sit in. antd's own .ant-btn-icon-only rule also
+   sets width, so this needs to match its specificity to win. */
+.app-shell .tempo-step-btn.ant-btn-icon-only {
+  width: 40px;
+  height: 40px;
+}
+
 /* Keep the two pitch options on one row instead of wrapping mid-group. */
 .sound-selector {
   display: flex;

@@ -128,9 +128,12 @@ const Metronome = () => {
           visualFeedback={visualFeedback}
           isPlaying={isPlaying}
         />
-        <Row gutter={[16, 16]}>
+        <Row gutter={[16, 16]} align="middle">
           <Col style={{ textAlign: 'center' }} span={24}>
-            <Typography.Title level={5} style={{ marginTop: 0 }}>
+            <Typography.Title
+              level={2}
+              style={{ marginTop: 0, fontSize: 16, lineHeight: 1.5 }}
+            >
               BPM
             </Typography.Title>
             <InputNumber
@@ -144,29 +147,32 @@ const Metronome = () => {
               aria-label="Beats per minute"
             />
           </Col>
-          <Col span={3} sm={2}>
+          {/* flex, not span: the buttons are a fixed 40px (.tempo-step-btn),
+              so their column needs a fixed width too — a percentage span
+              narrows below 40px on wide screens and clips the button. */}
+          <Col flex="56px" style={{ textAlign: 'center' }}>
             <Button
+              className="tempo-step-btn"
               icon={<MinusOutlined />}
               onClick={() => nudgeBpm(-1)}
               aria-label="Decrease tempo"
-              block
             />
           </Col>
-          <Col span={18} sm={20}>
+          <Col flex="auto">
             <Slider
               min={MIN_BPM}
               max={MAX_BPM}
               value={inputBpm}
               onChange={handleInputBpmChange}
-              aria-label="Tempo"
+              ariaLabelForHandle="Tempo"
             />
           </Col>
-          <Col span={3} sm={2}>
+          <Col flex="56px" style={{ textAlign: 'center' }}>
             <Button
+              className="tempo-step-btn"
               icon={<PlusOutlined />}
               onClick={() => nudgeBpm(1)}
               aria-label="Increase tempo"
-              block
             />
           </Col>
         </Row>

@@ -9,7 +9,10 @@ interface VolumeControlProps {
 const VolumeControl = ({ updateVolume, volume }: VolumeControlProps) => (
   <Row gutter={[16, 16]}>
     <Col style={{ textAlign: 'center' }} span={24}>
-      <Typography.Title level={5} style={{ marginTop: 0 }}>
+      <Typography.Title
+        level={2}
+        style={{ marginTop: 0, fontSize: 16, lineHeight: 1.5 }}
+      >
         Volume
       </Typography.Title>
       <InputNumber
@@ -25,7 +28,7 @@ const VolumeControl = ({ updateVolume, volume }: VolumeControlProps) => (
         step={0.01}
         value={volume}
         onChange={updateVolume}
-        aria-label="Volume"
+        ariaLabelForHandle="Volume"
         tooltip={{
           formatter: (value?: number) => `${Math.round((value ?? 0) * 100)}%`,
         }}
