@@ -11,17 +11,14 @@ describe('Footer', () => {
     vi.mocked(trackEvent).mockClear();
   });
 
-  it('links to the tip page and to the source', () => {
+  it('links only to the tip page', () => {
     render(<Footer />);
 
     expect(screen.getByRole('link', { name: 'Buy me a coffee' })).toHaveAttribute(
       'href',
       'https://ko-fi.com/vaskort'
     );
-    expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
-      'href',
-      'https://github.com/vaskort/metronomos'
-    );
+    expect(screen.getAllByRole('link')).toHaveLength(1);
   });
 
   // A dropped rel is a real security regression and is invisible by eye.
@@ -42,13 +39,5 @@ describe('Footer', () => {
     expect(trackEvent).toHaveBeenCalledWith('donate_click', {
       destination: 'ko_fi',
     });
-  });
-
-  it('reports a source click', () => {
-    render(<Footer />);
-
-    fireEvent.click(screen.getByRole('link', { name: 'GitHub' }));
-
-    expect(trackEvent).toHaveBeenCalledWith('source_click');
   });
 });

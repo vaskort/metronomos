@@ -1,7 +1,6 @@
 import { trackEvent } from '@app/analytics';
 
 const TIP_URL = 'https://ko-fi.com/vaskort';
-const REPO_URL = 'https://github.com/vaskort/metronomos';
 
 /**
  * Plain anchors rather than antd's Typography.Link: that renders in the brand
@@ -33,15 +32,6 @@ export default function Footer({ onShowShortcuts }: FooterProps) {
         onClick={() => trackEvent('donate_click', { destination: 'ko_fi' })}
       >
         Buy me a coffee
-      </a>
-      <span aria-hidden="true">·</span>
-      <a
-        href={REPO_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={() => trackEvent('source_click')}
-      >
-        GitHub
       </a>
     </footer>
   );
