@@ -1,26 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import MetronomeEngine from '@audio/engine';
-import { INITIAL_VOLUME } from '@utils/constants';
 import type { SoundName } from '@audio/types';
+
+interface InitialSettings {
+  bpm: number;
+  volume: number;
+  sound: SoundName;
+}
 
 /**
  * React wrapper around the audio engine. Deliberately thin: the engine owns
  * all timing state, so React re-renders can never affect the beat.
  */
-function useMetronome(initialBpm: number) {
+function useMetronome(initial: InitialSettings) {
   const engineRef = useRef<MetronomeEngine | null>(null);
   if (engineRef.current === null) engineRef.current = new MetronomeEngine();
   const engine = engineRef.current;
 
   const [isPlaying, setIsPlaying] = useState(false);
-  const [volume, setVolume] = useState(INITIAL_VOLUME);
+  const [volume, setVolume] = useState(initial.volume);
   const [beatIndex, setBeatIndex] = useState(-1);
   const [error, setError] = useState<string | null>(null);
 
-  const initialBpmRef = useRef(initialBpm);
+  // Only the first render's values seed the engine; later renders are ignored.
+  const initialRef = useRef(initial);
 
   useEffect(() => {
-    engine.setBpm(initialBpmRef.current);
+    engine.setBpm(initialRef.current.bpm);
+    engine.setVolume(initialRef.current.volume);
+    engine.setSound(initialRef.current.sound);
     const unsubscribe = engine.beats.on(({ index }) => setBeatIndex(index));
 
     if (import.meta.env.DEV) {

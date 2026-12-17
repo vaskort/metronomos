@@ -11,12 +11,12 @@ describe('Footer', () => {
     vi.mocked(trackEvent).mockClear();
   });
 
-  it('links to sponsors and to the source', () => {
+  it('links to the tip page and to the source', () => {
     render(<Footer />);
 
-    expect(screen.getByRole('link', { name: 'Sponsor' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Buy me a coffee' })).toHaveAttribute(
       'href',
-      'https://github.com/sponsors/vaskort'
+      'https://ko-fi.com/vaskort'
     );
     expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
       'href',
@@ -37,10 +37,10 @@ describe('Footer', () => {
   it('reports a donate click', () => {
     render(<Footer />);
 
-    fireEvent.click(screen.getByRole('link', { name: 'Sponsor' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Buy me a coffee' }));
 
     expect(trackEvent).toHaveBeenCalledWith('donate_click', {
-      destination: 'github_sponsors',
+      destination: 'ko_fi',
     });
   });
 

@@ -1,5 +1,9 @@
 import '@testing-library/jest-dom/vitest';
-import { vi } from 'vitest';
+import { beforeEach, vi } from 'vitest';
+
+// The app persists its settings; without this, one test's tempo leaks into
+// the next.
+beforeEach(() => window.localStorage.clear());
 
 // antd's responsive components read matchMedia on mount; jsdom has no impl.
 Object.defineProperty(window, 'matchMedia', {

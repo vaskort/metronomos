@@ -1,6 +1,6 @@
 import { trackEvent } from '@app/analytics';
 
-const SPONSOR_URL = 'https://github.com/sponsors/vaskort';
+const TIP_URL = 'https://ko-fi.com/vaskort';
 const REPO_URL = 'https://github.com/vaskort/metronomos';
 
 /**
@@ -10,18 +10,29 @@ const REPO_URL = 'https://github.com/vaskort/metronomos';
  * target="_blank" is not just convention here — it keeps the app alive when a
  * link is followed, which gives the analytics beacon time to send.
  */
-export default function Footer() {
+interface FooterProps {
+  /** Present only while the hotkey legend is hidden: the way back to it. */
+  onShowShortcuts?: () => void;
+}
+
+export default function Footer({ onShowShortcuts }: FooterProps) {
   return (
     <footer className="app-footer">
+      {onShowShortcuts && (
+        <span className="app-footer__shortcuts">
+          <button type="button" onClick={onShowShortcuts}>
+            Shortcuts
+          </button>
+          <span aria-hidden="true">·</span>
+        </span>
+      )}
       <a
-        href={SPONSOR_URL}
+        href={TIP_URL}
         target="_blank"
         rel="noopener noreferrer"
-        onClick={() =>
-          trackEvent('donate_click', { destination: 'github_sponsors' })
-        }
+        onClick={() => trackEvent('donate_click', { destination: 'ko_fi' })}
       >
-        Sponsor
+        Buy me a coffee
       </a>
       <span aria-hidden="true">·</span>
       <a

@@ -4,18 +4,47 @@ import { COLOURS, INITIAL_BPM, MIN_BPM } from '@utils/constants';
 
 // jsdom has no Web Audio; the engine is exercised in schedule.test.ts and in
 // the browser. These cover the control wiring only.
-vi.mock('@hooks/useMetronome', () => ({
-  default: () => ({
-    isPlaying: false,
-    togglePlaying: vi.fn(),
-    updateBpm: vi.fn(),
-    updateSound: vi.fn(),
-    updateVolume: vi.fn(),
-    volume: 1,
-    beatIndex: -1,
-    error: null,
-  }),
+const engine = vi.hoisted(() => ({
+  togglePlaying: vi.fn(),
+  updateVolume: vi.fn(),
+  updateSound: vi.fn(),
+  initial: vi.fn(),
 }));
+
+// Volume is real state so mute/unmute can be followed through a re-render.
+vi.mock('@hooks/useMetronome', async () => {
+  const { useState } = await import('react');
+  const useMetronomeMock = (initial: {
+    bpm: number;
+    volume: number;
+    sound: string;
+  }) => {
+    const [volume, setVolume] = useState(initial.volume);
+    engine.initial(initial);
+    return {
+      isPlaying: false,
+      togglePlaying: engine.togglePlaying,
+      updateBpm: vi.fn(),
+      updateSound: engine.updateSound,
+      updateVolume: (value: number) => {
+        engine.updateVolume(value);
+        setVolume(value);
+      },
+      volume,
+      beatIndex: -1,
+      error: null,
+    };
+  };
+
+  return { default: useMetronomeMock };
+});
+
+beforeEach(() => {
+  Object.values(engine).forEach((mock) => mock.mockClear());
+});
+
+const press = (init: KeyboardEventInit, target: Element = document.body) =>
+  fireEvent.keyDown(target, init);
 
 const bpmField = () =>
   screen.getByLabelText('Beats per minute') as HTMLInputElement;
@@ -63,5 +92,131 @@ describe('Metronome beat indicator', () => {
     expect(container.querySelector('circle')?.getAttribute('fill')).toBe(
       COLOURS.PRIMARY
     );
+  });
+});
+
+describe('Metronome hotkeys', () => {
+  it('nudges the tempo with the arrow keys', () => {
+    render(<Metronome />);
+
+    press({ key: 'ArrowUp' });
+    press({ key: 'ArrowUp' });
+    press({ key: 'ArrowDown' });
+
+    expect(bpmField().value).toBe(String(INITIAL_BPM + 1));
+  });
+
+  it('moves in steps of five with Shift', () => {
+    render(<Metronome />);
+
+    press({ key: 'ArrowUp', shiftKey: true });
+    expect(bpmField().value).toBe(String(INITIAL_BPM + 5));
+
+    press({ key: 'ArrowDown', shiftKey: true });
+    press({ key: 'ArrowDown', shiftKey: true });
+    expect(bpmField().value).toBe(String(INITIAL_BPM - 5));
+  });
+
+  it('starts and stops with the space bar', () => {
+    render(<Metronome />);
+    press({ code: 'Space', key: ' ' });
+
+    expect(engine.togglePlaying).toHaveBeenCalledTimes(1);
+  });
+
+  it('mutes with M and restores the previous volume', () => {
+    window.localStorage.setItem(
+      'metronomos:settings',
+      JSON.stringify({ volume: 0.6 })
+    );
+    render(<Metronome />);
+
+    press({ key: 'm' });
+    expect(engine.updateVolume).toHaveBeenLastCalledWith(0);
+    expect(screen.getByText('Muted')).toBeInTheDocument();
+
+    press({ key: 'm' });
+    expect(engine.updateVolume).toHaveBeenLastCalledWith(0.6);
+  });
+
+  it('sets the tempo from taps on T', () => {
+    const now = vi.spyOn(performance, 'now');
+    render(<Metronome />);
+
+    // Three taps 500ms apart is 120 BPM.
+    [0, 500, 1000].forEach((time) => {
+      now.mockReturnValue(time);
+      act(() => {
+        press({ key: 't' });
+      });
+    });
+    now.mockRestore();
+
+    expect(bpmField().value).toBe('120');
+  });
+
+  it('calls back for ? so the app can toggle the legend', () => {
+    const onToggleLegend = vi.fn();
+    render(<Metronome onToggleLegend={onToggleLegend} />);
+    press({ key: '?', shiftKey: true });
+
+    expect(onToggleLegend).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves keys alone while typing in the tempo field', () => {
+    render(<Metronome />);
+
+    // The field steps on ArrowUp by itself; ours must not add a second step.
+    press({ key: 'ArrowUp' }, bpmField());
+    press({ key: 'm' }, bpmField());
+    press({ code: 'Space', key: ' ' }, bpmField());
+
+    expect(bpmField().value).toBe(String(INITIAL_BPM + 1));
+    expect(engine.updateVolume).not.toHaveBeenCalled();
+    expect(engine.togglePlaying).not.toHaveBeenCalled();
+  });
+
+  it('ignores browser shortcuts that share a key', () => {
+    render(<Metronome />);
+    press({ key: 'm', metaKey: true });
+    press({ key: 't', ctrlKey: true });
+
+    expect(engine.updateVolume).not.toHaveBeenCalled();
+  });
+});
+
+describe('Metronome remembered settings', () => {
+  it('restores the last tempo, sound and volume', () => {
+    window.localStorage.setItem(
+      'metronomos:settings',
+      JSON.stringify({ bpm: 132, sound: 'high', volume: 0.5 })
+    );
+    render(<Metronome />);
+
+    expect(bpmField().value).toBe('132');
+    expect(screen.getByRole('radio', { name: 'High Pitch' })).toBeChecked();
+    expect(engine.initial).toHaveBeenCalledWith({
+      bpm: 132,
+      sound: 'high',
+      volume: 0.5,
+    });
+  });
+
+  it('saves changes for the next visit', () => {
+    const { unmount } = render(<Metronome />);
+    clickBatch(screen.getByLabelText('Increase tempo'), 4);
+    fireEvent.click(screen.getByRole('radio', { name: 'High Pitch' }));
+    unmount();
+
+    render(<Metronome />);
+    expect(bpmField().value).toBe(String(INITIAL_BPM + 4));
+    expect(screen.getByRole('radio', { name: 'High Pitch' })).toBeChecked();
+  });
+
+  it('starts from the defaults when storage is corrupt', () => {
+    window.localStorage.setItem('metronomos:settings', 'garbage');
+    render(<Metronome />);
+
+    expect(bpmField().value).toBe(String(INITIAL_BPM));
   });
 });

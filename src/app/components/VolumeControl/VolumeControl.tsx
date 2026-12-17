@@ -1,4 +1,4 @@
-import { Row, Col, Typography, Slider, InputNumber } from 'antd';
+import { Slider } from 'antd';
 import { MAX_VOLUME } from '@utils/constants';
 
 interface VolumeControlProps {
@@ -6,35 +6,26 @@ interface VolumeControlProps {
   volume: number;
 }
 
+const percent = (value: number) => `${Math.round(value * 100)}%`;
+
 const VolumeControl = ({ updateVolume, volume }: VolumeControlProps) => (
-  <Row gutter={[16, 16]}>
-    <Col style={{ textAlign: 'center' }} span={24}>
-      <Typography.Title
-        level={2}
-        style={{ marginTop: 0, fontSize: 16, lineHeight: 1.5 }}
-      >
-        Volume
-      </Typography.Title>
-      <InputNumber
-        value={`${Math.round(volume * 100)}%`}
-        controls={false}
-        size="small"
-        readOnly
-        aria-label="Current volume"
-      />
-      <Slider
-        min={0}
-        max={MAX_VOLUME}
-        step={0.01}
-        value={volume}
-        onChange={updateVolume}
-        ariaLabelForHandle="Volume"
-        tooltip={{
-          formatter: (value?: number) => `${Math.round((value ?? 0) * 100)}%`,
-        }}
-      />
-    </Col>
-  </Row>
+  <div className="volume-control">
+    <div className="volume-control__head">
+      <span className="control-label">Volume</span>
+      <span className="volume-control__value">
+        {volume === 0 ? 'Muted' : percent(volume)}
+      </span>
+    </div>
+    <Slider
+      min={0}
+      max={MAX_VOLUME}
+      step={0.01}
+      value={volume}
+      onChange={updateVolume}
+      ariaLabelForHandle="Volume"
+      tooltip={{ formatter: (value?: number) => percent(value ?? 0) }}
+    />
+  </div>
 );
 
 export default VolumeControl;

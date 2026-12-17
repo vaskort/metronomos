@@ -8,10 +8,14 @@ body {
   /* antd styles its own components but we never import its reset, so plain
      elements — the footer links — were falling back to the UA default serif.
      This is antd's own seed token stack, so the two now match exactly. */
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
-    'Helvetica Neue', Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji',
-    'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    'Segoe UI Symbol', 'Noto Color Emoji';
   margin: 0;
+  /* Just off-white, so the white card reads as a surface without a heavy
+     border. Phones drop the card (see the max-width block) and stay white. */
+  background: #f5f7fa;
   /* Stop the pull-to-refresh / rubber-band scroll: the app is a single
      non-scrolling screen and the gesture only ever fires by accident. */
   overscroll-behavior: none;
@@ -41,8 +45,9 @@ body {
   min-height: 100dvh;
   display: flex;
   box-sizing: border-box;
-  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
-    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  padding: max(16px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
 }
 
 .app-panel {
@@ -61,6 +66,177 @@ body {
   /* Breathes on a tall screen, tightens up on a short one, rather than
      spreading the rows across whatever height is going. */
   gap: clamp(12px, 3.5vh, 28px);
+}
+
+/* The controls' surface. The panel's own gap now only separates the card,
+   the legend and the footer; the rows inside space themselves. */
+.app-card {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(12px, 2.6vh, 22px);
+  padding: clamp(16px, 3.2vh, 28px) 24px;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 16px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.05);
+}
+
+.beat-indicator {
+  display: flex;
+  justify-content: center;
+}
+
+.beat-circle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Restarted once per beat by the key on the <circle>. */
+.beat-circle--pulse {
+  animation: beat-pulse 180ms ease-out;
+}
+
+@keyframes beat-pulse {
+  from {
+    transform: scale(1.1);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .beat-circle--pulse {
+    animation: none;
+  }
+}
+
+/* The tempo is the one number the user came for, so it is the biggest thing
+   on the page. Still an ordinary editable field: borderless until hovered or
+   focused, where antd's own states show it can be typed into. */
+.bpm-hero {
+  text-align: center;
+}
+
+.app-shell .bpm-input {
+  width: 180px;
+  border-radius: 12px;
+}
+
+.app-shell .bpm-input:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.app-shell .bpm-input.ant-input-number-focused {
+  background: transparent;
+  box-shadow: 0 0 0 2px rgba(9, 88, 217, 0.35);
+}
+
+.app-shell .bpm-input .ant-input-number-input {
+  height: 60px;
+  padding: 0;
+  font-size: 48px;
+  font-weight: 600;
+  line-height: 60px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.bpm-caption {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 2px 0 0;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: rgba(0, 0, 0, 0.65);
+}
+
+.bpm-caption span:first-child {
+  font-weight: 600;
+}
+
+/* Sound, visual feedback and volume: set apart from the transport above. */
+.settings {
+  padding-top: clamp(12px, 2.6vh, 20px);
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.control-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.88);
+}
+
+.volume-control__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.volume-control__value {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(0, 0, 0, 0.65);
+}
+
+.volume-control .ant-slider {
+  margin-block: 8px 4px;
+}
+
+/* Keyboard shortcuts. Same recessive greys as the footer. Off by default and
+   switched on only where there is a real keyboard and pointer: on a phone it
+   would be describing keys that do not exist. */
+.hotkey-legend {
+  display: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  /* Allowed to run wider than the 460px panel so it stays on one line on a
+     desktop, but never wider than the window. */
+  align-self: center;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgba(0, 0, 0, 0.65);
+}
+
+.hotkey-legend li {
+  white-space: nowrap;
+}
+
+.hotkey-legend kbd {
+  display: inline-block;
+  min-width: 10px;
+  padding: 1px 5px;
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+  color: rgba(0, 0, 0, 0.88);
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+}
+
+.app-footer__shortcuts {
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hotkey-legend {
+    display: flex;
+  }
+
+  .app-footer__shortcuts {
+    display: inline-flex;
+  }
 }
 
 /* Removes the ~300ms tap delay and the grey flash, both of which make a
@@ -110,13 +286,26 @@ button,
   line-height: 1.4;
 }
 
-.app-footer a {
+.app-footer a,
+.app-footer button {
   color: rgba(0, 0, 0, 0.65);
   text-decoration: none;
 }
 
+/* Looks like its neighbouring links; it is a button because it acts on the
+   page rather than going anywhere. */
+.app-footer button {
+  padding: 0;
+  font: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
 .app-footer a:hover,
-.app-footer a:focus-visible {
+.app-footer a:focus-visible,
+.app-footer button:hover,
+.app-footer button:focus-visible {
   color: rgba(0, 0, 0, 0.88);
   text-decoration: underline;
 }
@@ -142,6 +331,18 @@ button,
 }
 
 @media (max-width: 575px) {
+  /* No room to spend on a frame: the screen itself is the card. */
+  body {
+    background: #fff;
+  }
+
+  .app-card {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
   /* Comfortable thumb targets on a phone. */
   .app-shell .ant-btn-lg {
     height: 56px;
