@@ -1,16 +1,21 @@
-import type { SoundName } from '@audio/types';
+import type { BeatLevel, SoundName } from '@audio/types';
 import {
   INITIAL_BPM,
   INITIAL_VOLUME,
+  MAX_BEATS_PER_BAR,
   MAX_BPM,
   MAX_VOLUME,
   MIN_BPM,
+  SUBDIVISIONS,
 } from './constants';
 
 export interface Settings {
   bpm: number;
   sound: SoundName;
   volume: number;
+  /** One level per beat of the bar. */
+  pattern: BeatLevel[];
+  subdivision: number;
   visualFeedback: boolean;
   legendHidden: boolean;
 }
@@ -21,6 +26,8 @@ export const DEFAULT_SETTINGS: Settings = {
   bpm: INITIAL_BPM,
   sound: 'low',
   volume: INITIAL_VOLUME,
+  pattern: ['accent', 'normal', 'normal', 'normal'],
+  subdivision: 1,
   visualFeedback: true,
   legendHidden: false,
 };
@@ -49,6 +56,14 @@ const clamp = (value: number, min: number, max: number) =>
 const isNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 
+const LEVELS: unknown[] = ['accent', 'normal', 'mute'];
+
+const isPattern = (value: unknown): value is BeatLevel[] =>
+  Array.isArray(value) &&
+  value.length >= 1 &&
+  value.length <= MAX_BEATS_PER_BAR &&
+  value.every((level) => LEVELS.includes(level));
+
 /** True when a previous visit left settings behind. */
 export function hasSavedSettings(): boolean {
   return readRaw() !== null;
@@ -60,7 +75,9 @@ export function hasSavedSettings(): boolean {
  */
 export function loadSettings(): Settings {
   const raw = readRaw();
-  if (!raw) return { ...DEFAULT_SETTINGS };
+  if (!raw) {
+    return { ...DEFAULT_SETTINGS, pattern: [...DEFAULT_SETTINGS.pattern] };
+  }
 
   return {
     bpm: isNumber(raw.bpm)
@@ -73,6 +90,12 @@ export function loadSettings(): Settings {
     volume: isNumber(raw.volume)
       ? clamp(raw.volume, 0, MAX_VOLUME)
       : DEFAULT_SETTINGS.volume,
+    pattern: isPattern(raw.pattern)
+      ? raw.pattern
+      : [...DEFAULT_SETTINGS.pattern],
+    subdivision: SUBDIVISIONS.includes(raw.subdivision as number)
+      ? (raw.subdivision as number)
+      : DEFAULT_SETTINGS.subdivision,
     visualFeedback:
       typeof raw.visualFeedback === 'boolean'
         ? raw.visualFeedback

@@ -1,6 +1,6 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import Metronome from './index';
-import { COLOURS, INITIAL_BPM, MIN_BPM } from '@utils/constants';
+import { INITIAL_BPM, MIN_BPM } from '@utils/constants';
 
 // jsdom has no Web Audio; the engine is exercised in schedule.test.ts and in
 // the browser. These cover the control wiring only.
@@ -8,6 +8,7 @@ const engine = vi.hoisted(() => ({
   togglePlaying: vi.fn(),
   updateVolume: vi.fn(),
   updateSound: vi.fn(),
+  updateRhythm: vi.fn(),
   initial: vi.fn(),
 }));
 
@@ -26,12 +27,14 @@ vi.mock('@hooks/useMetronome', async () => {
       togglePlaying: engine.togglePlaying,
       updateBpm: vi.fn(),
       updateSound: engine.updateSound,
+      updateRhythm: engine.updateRhythm,
       updateVolume: (value: number) => {
         engine.updateVolume(value);
         setVolume(value);
       },
       volume,
-      beatIndex: -1,
+      beat: -1,
+      beatCount: -1,
       error: null,
     };
   };
@@ -83,15 +86,99 @@ describe('Metronome tempo controls', () => {
   });
 });
 
-describe('Metronome beat indicator', () => {
-  it('rests on the primary colour before the first beat', () => {
-    const { container } = render(<Metronome />);
+describe('Metronome rhythm', () => {
+  const dots = () =>
+    within(
+      screen.getByRole('group', { name: 'Beats in the bar' })
+    ).getAllByRole('button');
 
-    // beatIndex is -1 at rest; a plain `% 2 === 0` check lands on the
-    // secondary colour there, because -1 % 2 is -1 in JavaScript.
-    expect(container.querySelector('circle')?.getAttribute('fill')).toBe(
-      COLOURS.PRIMARY
+  it('starts in four with the first beat accented', () => {
+    render(<Metronome />);
+
+    expect(dots().map((dot) => dot.getAttribute('aria-label'))).toEqual([
+      'Beat 1, accented',
+      'Beat 2, normal',
+      'Beat 3, normal',
+      'Beat 4, normal',
+    ]);
+  });
+
+  it('cycles a beat through accent and silent, and tells the engine', () => {
+    render(<Metronome />);
+
+    fireEvent.click(dots()[1]);
+    expect(dots()[1]).toHaveAccessibleName('Beat 2, accented');
+
+    fireEvent.click(dots()[1]);
+    expect(dots()[1]).toHaveAccessibleName('Beat 2, silent');
+    expect(engine.updateRhythm).toHaveBeenLastCalledWith({
+      pattern: ['accent', 'mute', 'normal', 'normal'],
+      subdivision: 1,
+    });
+
+    fireEvent.click(dots()[1]);
+    expect(dots()[1]).toHaveAccessibleName('Beat 2, normal');
+  });
+
+  it('adds and removes beats without disturbing the ones that stay', () => {
+    render(<Metronome />);
+
+    fireEvent.click(screen.getByLabelText('More beats per bar'));
+    expect(dots()).toHaveLength(5);
+    expect(dots()[4]).toHaveAccessibleName('Beat 5, normal');
+
+    fireEvent.click(screen.getByLabelText('Fewer beats per bar'));
+    fireEvent.click(screen.getByLabelText('Fewer beats per bar'));
+    expect(dots()).toHaveLength(3);
+    expect(dots()[0]).toHaveAccessibleName('Beat 1, accented');
+  });
+
+  it('applies every press when + is clicked rapidly, up to twelve', () => {
+    render(<Metronome />);
+    clickBatch(screen.getByLabelText('More beats per bar'), 20);
+
+    expect(dots()).toHaveLength(12);
+    expect(screen.getByLabelText('More beats per bar')).toBeDisabled();
+  });
+
+  it('will not go below one beat', () => {
+    window.localStorage.setItem(
+      'metronomos:settings',
+      JSON.stringify({ pattern: ['accent'] })
     );
+    render(<Metronome />);
+
+    expect(screen.getByLabelText('Fewer beats per bar')).toBeDisabled();
+  });
+
+  it('sets the clicks per beat', () => {
+    render(<Metronome />);
+    const group = screen.getByRole('group', { name: 'Clicks per beat' });
+
+    fireEvent.click(within(group).getByRole('button', { name: '3' }));
+
+    expect(within(group).getByRole('button', { name: '3' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(engine.updateRhythm).toHaveBeenLastCalledWith({
+      pattern: ['accent', 'normal', 'normal', 'normal'],
+      subdivision: 3,
+    });
+  });
+
+  it('restores the rhythm on the next visit', () => {
+    const { unmount } = render(<Metronome />);
+    fireEvent.click(screen.getByLabelText('Fewer beats per bar'));
+    fireEvent.click(dots()[2]);
+    unmount();
+
+    render(<Metronome />);
+    expect(dots().map((dot) => dot.getAttribute('aria-label'))).toEqual([
+      'Beat 1, accented',
+      'Beat 2, normal',
+      'Beat 3, accented',
+    ]);
   });
 });
 
@@ -199,6 +286,10 @@ describe('Metronome remembered settings', () => {
       bpm: 132,
       sound: 'high',
       volume: 0.5,
+      rhythm: {
+        pattern: ['accent', 'normal', 'normal', 'normal'],
+        subdivision: 1,
+      },
     });
   });
 

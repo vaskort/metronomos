@@ -81,24 +81,68 @@ body {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.05);
 }
 
-.beat-indicator {
+/* One dot per beat. They shrink to fit, so twelve beats still sit on one
+   row; the min-height keeps the BPM from jumping as the count changes. */
+.beat-dots {
   display: flex;
   justify-content: center;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
 }
 
-.beat-circle {
-  transform-box: fill-box;
-  transform-origin: center;
+.beat-dot {
+  flex: 0 1 52px;
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  /* Normal beat: the brand blue, quietly. */
+  background: rgba(24, 144, 255, 0.22);
+  border: 2px solid transparent;
 }
 
-/* Restarted once per beat by the key on the <circle>. */
-.beat-circle--pulse {
+.beat-dot--accent {
+  background: #1890ff;
+  /* Same soft halo the single indicator had. */
+  box-shadow: 0 0 0 4px rgba(24, 144, 255, 0.25);
+}
+
+/* Silent beats are an outline: visibly part of the bar, visibly empty. */
+.beat-dot--mute {
+  background: transparent;
+  border: 2px dashed rgba(0, 0, 0, 0.3);
+}
+
+.beat-dot:hover {
+  border-color: rgba(0, 0, 0, 0.35);
+}
+
+.beat-dot:focus-visible {
+  outline: 2px solid #0958d9;
+  outline-offset: 3px;
+}
+
+/* The beat now sounding takes the secondary colour. A silent beat only gets
+   a tinted outline, so it reads as "passing" rather than "played". */
+.beat-dot--active {
+  background: #faad14;
   animation: beat-pulse 180ms ease-out;
+}
+
+.beat-dot--active.beat-dot--accent {
+  box-shadow: 0 0 0 4px rgba(250, 173, 20, 0.3);
+}
+
+.beat-dot--active.beat-dot--mute {
+  background: transparent;
+  border-color: #faad14;
 }
 
 @keyframes beat-pulse {
   from {
-    transform: scale(1.1);
+    transform: scale(1.15);
   }
   to {
     transform: scale(1);
@@ -106,9 +150,35 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .beat-circle--pulse {
+  .beat-dot--active {
     animation: none;
   }
+}
+
+.rhythm-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.rhythm-controls__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.rhythm-controls__value {
+  min-width: 24px;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-shell .rhythm-controls .ant-btn-sm {
+  min-width: 32px;
+  height: 32px;
 }
 
 /* The tempo is the one number the user came for, so it is the biggest thing

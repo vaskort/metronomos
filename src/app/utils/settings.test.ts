@@ -40,6 +40,8 @@ describe('settings', () => {
         sound: 'cowbell',
         visualFeedback: 'yes',
         legendHidden: true,
+        pattern: ['accent', 'loud'],
+        subdivision: 7,
       })
     );
 
@@ -47,6 +49,8 @@ describe('settings', () => {
       bpm: MAX_BPM,
       volume: MAX_VOLUME,
       sound: DEFAULT_SETTINGS.sound,
+      pattern: DEFAULT_SETTINGS.pattern,
+      subdivision: DEFAULT_SETTINGS.subdivision,
       visualFeedback: DEFAULT_SETTINGS.visualFeedback,
       legendHidden: true,
     });

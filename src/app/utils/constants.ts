@@ -1,10 +1,10 @@
 export const MIN_BPM = 20;
 export const INITIAL_BPM = 60;
 export const MAX_BPM = 400;
-export const COLOURS = {
-  PRIMARY: '#1890ff', // primary color in Ant Design
-  SECONDARY: '#faad14', // yellow color in Ant Design
-};
+export const MIN_BEATS_PER_BAR = 1;
+export const MAX_BEATS_PER_BAR = 12;
+/** Clicks per beat on offer: the beat alone, eighths, triplets, sixteenths. */
+export const SUBDIVISIONS = [1, 2, 3, 4];
 
 export const INITIAL_VOLUME = 1;
 /**

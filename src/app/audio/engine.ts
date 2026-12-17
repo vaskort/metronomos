@@ -10,8 +10,23 @@ import {
   MAX_VOLUME,
   SCHEDULER_TICK_MS,
 } from '@utils/constants';
-import type { BeatEvent, SoundName } from './types';
-import { beatTimesUntil, clampBpm, nextBeatAfterTempoChange } from './schedule';
+import type { BeatEvent, BeatLevel, Rhythm, SoundName } from './types';
+import {
+  beatTimesUntil,
+  clampBpm,
+  nextBeatAfterTempoChange,
+  resubdivide,
+  secondsPerTick,
+  tickPosition,
+} from './schedule';
+
+/**
+ * The accent is the same sample played faster, which raises its pitch by a
+ * fifth. That works for either click sound and needs no extra audio files.
+ */
+const ACCENT_PLAYBACK_RATE = 1.5;
+/** Clicks between the beats sit under the beat itself. */
+const SUBDIVISION_GAIN = 0.45;
 
 const SOUND_URLS: Record<SoundName, string> = {
   low: lowPitchSound,
@@ -19,9 +34,16 @@ const SOUND_URLS: Record<SoundName, string> = {
 };
 
 interface ScheduledBeat {
-  source: AudioBufferSourceNode;
+  /** Null for a silent beat: it still occupies the grid and still shows. */
+  source: AudioBufferSourceNode | null;
   time: number;
+  /** Tick count since start(), in the subdivision it was scheduled under. */
   index: number;
+  /** Beats since start(), and the position inside the bar. */
+  beatCount: number;
+  beat: number;
+  /** False for the clicks between beats, which are heard but not shown. */
+  onBeat: boolean;
 }
 
 /**
@@ -69,6 +91,8 @@ export default class MetronomeEngine {
   private bpm = INITIAL_BPM;
   private volume = INITIAL_VOLUME;
   private sound: SoundName = 'low';
+  private pattern: BeatLevel[] = ['accent', 'normal', 'normal', 'normal'];
+  private subdivision = 1;
 
   private nextNoteTime = 0;
   private beatIndex = 0;
@@ -180,8 +204,30 @@ export default class MetronomeEngine {
     this.nextNoteTime = nextBeatAfterTempoChange(
       this.lastBeatTime,
       this.bpm,
-      now
+      now,
+      undefined,
+      this.subdivision
     );
+    this.scheduleAhead();
+  }
+
+  setRhythm({ pattern, subdivision }: Rhythm): void {
+    const previous = this.subdivision;
+    this.pattern = pattern.length ? [...pattern] : ['normal'];
+    this.subdivision = Math.min(Math.max(Math.round(subdivision), 1), 4);
+
+    const ctx = this.ctx;
+    if (!this.running || !ctx) return;
+
+    // Same idea as setSound: drop what has not been heard and lay it again.
+    const dropped = this.cancelFrom(ctx.currentTime);
+    const next = dropped
+      ? { tick: dropped.index, time: dropped.time }
+      : { tick: this.beatIndex, time: this.nextNoteTime };
+    const resumed = resubdivide(next, this.bpm, previous, this.subdivision);
+
+    this.beatIndex = resumed.tick;
+    this.nextNoteTime = resumed.time;
     this.scheduleAhead();
   }
 
@@ -257,27 +303,69 @@ export default class MetronomeEngine {
       this.nextNoteTime = nextBeatAfterTempoChange(
         this.nextNoteTime,
         this.bpm,
-        now
+        now,
+        undefined,
+        this.subdivision
       );
     }
 
     const lookahead = document.hidden ? LOOKAHEAD_HIDDEN : LOOKAHEAD_VISIBLE;
-    const times = beatTimesUntil(this.nextNoteTime, this.bpm, now + lookahead);
+    const times = beatTimesUntil(
+      this.nextNoteTime,
+      this.bpm,
+      now + lookahead,
+      this.subdivision
+    );
 
     times.forEach((time) => {
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.connect(gain);
-      source.onended = () => source.disconnect();
-      source.start(time);
+      const { beat, sub, beatCount } = tickPosition(
+        this.beatIndex,
+        this.subdivision,
+        this.pattern.length
+      );
+      const level = this.pattern[beat];
+      const onBeat = sub === 0;
+      let source: AudioBufferSourceNode | null = null;
 
-      this.queue.push({ source, time, index: this.beatIndex });
+      // A silent beat silences its subdivisions too.
+      if (level !== 'mute') {
+        const node = ctx.createBufferSource();
+        node.buffer = buffer;
+
+        let output: AudioNode = node;
+        if (onBeat) {
+          if (level === 'accent')
+            node.playbackRate.value = ACCENT_PLAYBACK_RATE;
+        } else {
+          const quiet = ctx.createGain();
+          quiet.gain.value = SUBDIVISION_GAIN;
+          node.connect(quiet);
+          output = quiet;
+        }
+
+        output.connect(gain);
+        node.onended = () => {
+          node.disconnect();
+          if (output !== node) output.disconnect();
+        };
+        node.start(time);
+        source = node;
+      }
+
+      this.queue.push({
+        source,
+        time,
+        index: this.beatIndex,
+        beatCount,
+        beat,
+        onBeat,
+      });
       this.beatIndex += 1;
     });
 
     if (times.length) {
       this.nextNoteTime =
-        times[times.length - 1] + 60 / clampBpm(this.bpm);
+        times[times.length - 1] + secondsPerTick(this.bpm, this.subdivision);
     }
   };
 
@@ -295,11 +383,11 @@ export default class MetronomeEngine {
       if (!first || beat.time < first.time) first = beat;
 
       try {
-        beat.source.stop();
+        beat.source?.stop();
       } catch {
         // Already finished; nothing to cancel.
       }
-      beat.source.disconnect();
+      beat.source?.disconnect();
       return false;
     });
 
@@ -336,8 +424,12 @@ export default class MetronomeEngine {
 
         // rAF is paused while hidden, so on return the queue holds beats that
         // already sounded. Flashing them all would look like a stutter.
-        if (now - beat.time <= BEAT_VISUAL_TOLERANCE) {
-          this.beats.emit({ index: beat.index, time: beat.time });
+        if (beat.onBeat && now - beat.time <= BEAT_VISUAL_TOLERANCE) {
+          this.beats.emit({
+            index: beat.beatCount,
+            beat: beat.beat,
+            time: beat.time,
+          });
         }
       }
 

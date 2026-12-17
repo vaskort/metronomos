@@ -8,7 +8,14 @@ import { MAX_BPM, MIN_BPM } from '@utils/constants';
 export const clampBpm = (bpm: number) =>
   Math.min(Math.max(bpm, MIN_BPM), MAX_BPM);
 
-export const secondsPerBeat = (bpm: number) => 60 / clampBpm(bpm);
+/**
+ * Length of one scheduled click. With a subdivision the engine schedules
+ * several "ticks" per beat; without one, a tick is a beat.
+ */
+export const secondsPerTick = (bpm: number, subdivision = 1) =>
+  60 / clampBpm(bpm) / subdivision;
+
+export const secondsPerBeat = (bpm: number) => secondsPerTick(bpm);
 
 /**
  * Every beat time in [from, until), stepping by the beat length.
@@ -21,9 +28,10 @@ export const secondsPerBeat = (bpm: number) => 60 / clampBpm(bpm);
 export function beatTimesUntil(
   from: number,
   bpm: number,
-  until: number
+  until: number,
+  subdivision = 1
 ): number[] {
-  const step = secondsPerBeat(bpm);
+  const step = secondsPerTick(bpm, subdivision);
   const times: number[] = [];
 
   // Multiply rather than accumulate, so rounding error cannot build up across
@@ -45,9 +53,10 @@ export function nextBeatAfterTempoChange(
   lastBeatTime: number | null,
   bpm: number,
   now: number,
-  minOffset = 0.02
+  minOffset = 0.02,
+  subdivision = 1
 ): number {
-  const step = secondsPerBeat(bpm);
+  const step = secondsPerTick(bpm, subdivision);
 
   if (lastBeatTime === null) return now + minOffset;
 
@@ -55,4 +64,36 @@ export function nextBeatAfterTempoChange(
   while (next < now + minOffset) next += step;
 
   return next;
+}
+
+/** Where a tick falls: which beat of the bar, and which click within it. */
+export function tickPosition(
+  tick: number,
+  subdivision: number,
+  beatsPerBar: number
+): { beat: number; sub: number; beatCount: number } {
+  const beatCount = Math.floor(tick / subdivision);
+
+  return { beat: beatCount % beatsPerBar, sub: tick % subdivision, beatCount };
+}
+
+/**
+ * Re-expresses the next tick after the subdivision changes. Ticks are counted
+ * in the old subdivision, so the count has to be converted; and if the next
+ * tick was part-way through a beat it is moved to the following whole beat, so
+ * the new subdivision always starts on a beat and the bar keeps its place.
+ */
+export function resubdivide(
+  next: { tick: number; time: number },
+  bpm: number,
+  from: number,
+  to: number
+): { tick: number; time: number } {
+  const done = next.tick % from;
+  const ticksToBeat = done === 0 ? 0 : from - done;
+
+  return {
+    tick: ((next.tick + ticksToBeat) / from) * to,
+    time: next.time + ticksToBeat * secondsPerTick(bpm, from),
+  };
 }

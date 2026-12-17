@@ -2,7 +2,10 @@ import {
   beatTimesUntil,
   clampBpm,
   nextBeatAfterTempoChange,
+  resubdivide,
   secondsPerBeat,
+  secondsPerTick,
+  tickPosition,
 } from './schedule';
 import { MAX_BPM, MIN_BPM } from '@utils/constants';
 
@@ -79,5 +82,42 @@ describe('nextBeatAfterTempoChange', () => {
       const next = nextBeatAfterTempoChange(0, bpm, 100);
       expect(next).toBeGreaterThan(100);
     }
+  });
+});
+
+describe('subdivisions', () => {
+  it('splits the beat into equal ticks', () => {
+    expect(secondsPerTick(120, 1)).toBeCloseTo(0.5);
+    expect(secondsPerTick(120, 4)).toBeCloseTo(0.125);
+  });
+
+  it('spaces scheduled ticks by the subdivision', () => {
+    // 60 BPM in triplets: a tick every third of a second.
+    expect(beatTimesUntil(0, 60, 1, 3)).toHaveLength(3);
+  });
+
+  it('locates a tick in its beat and bar', () => {
+    // Sixteenths in 3/4: tick 13 is the second click of the fourth beat
+    // played, which is beat 1 of the second bar.
+    expect(tickPosition(13, 4, 3)).toEqual({ beat: 0, sub: 1, beatCount: 3 });
+    expect(tickPosition(0, 1, 4)).toEqual({ beat: 0, sub: 0, beatCount: 0 });
+    expect(tickPosition(7, 1, 4)).toEqual({ beat: 3, sub: 0, beatCount: 7 });
+  });
+
+  it('keeps the bar position when the subdivision changes on a beat', () => {
+    // Tick 6 in eighths is the start of the fourth beat.
+    expect(resubdivide({ tick: 6, time: 10 }, 60, 2, 4)).toEqual({
+      tick: 12,
+      time: 10,
+    });
+  });
+
+  it('waits for the next whole beat when changed mid-beat', () => {
+    // Tick 5 in sixteenths at 60 BPM is a quarter of the way through beat 2;
+    // the three remaining ticks are 0.75s, and beat 3 starts there.
+    expect(resubdivide({ tick: 5, time: 10 }, 60, 4, 1)).toEqual({
+      tick: 2,
+      time: 10.75,
+    });
   });
 });

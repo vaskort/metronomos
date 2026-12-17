@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import MetronomeEngine from '@audio/engine';
-import type { SoundName } from '@audio/types';
+import type { Rhythm, SoundName } from '@audio/types';
 
 interface InitialSettings {
   bpm: number;
   volume: number;
   sound: SoundName;
+  rhythm: Rhythm;
 }
 
 /**
@@ -19,7 +20,9 @@ function useMetronome(initial: InitialSettings) {
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [volume, setVolume] = useState(initial.volume);
-  const [beatIndex, setBeatIndex] = useState(-1);
+  // Both halves matter: `beat` picks the dot, and `index` changes on every
+  // beat even when `beat` does not (a one-beat bar), so the pulse can restart.
+  const [current, setCurrent] = useState({ index: -1, beat: -1 });
   const [error, setError] = useState<string | null>(null);
 
   // Only the first render's values seed the engine; later renders are ignored.
@@ -29,7 +32,10 @@ function useMetronome(initial: InitialSettings) {
     engine.setBpm(initialRef.current.bpm);
     engine.setVolume(initialRef.current.volume);
     engine.setSound(initialRef.current.sound);
-    const unsubscribe = engine.beats.on(({ index }) => setBeatIndex(index));
+    engine.setRhythm(initialRef.current.rhythm);
+    const unsubscribe = engine.beats.on(({ index, beat }) =>
+      setCurrent({ index, beat })
+    );
 
     if (import.meta.env.DEV) {
       (window as unknown as { __metronome?: MetronomeEngine }).__metronome =
@@ -47,6 +53,7 @@ function useMetronome(initial: InitialSettings) {
       if (engine.isRunning) {
         engine.stop();
         setIsPlaying(false);
+        setCurrent({ index: -1, beat: -1 });
       } else {
         // Must stay inside the gesture that triggered it, or the browser
         // will refuse to start the AudioContext.
@@ -79,14 +86,21 @@ function useMetronome(initial: InitialSettings) {
     [engine]
   );
 
+  const updateRhythm = useCallback(
+    (rhythm: Rhythm) => engine.setRhythm(rhythm),
+    [engine]
+  );
+
   return {
     isPlaying,
     togglePlaying,
     updateBpm,
     updateSound,
     updateVolume,
+    updateRhythm,
     volume,
-    beatIndex,
+    beat: current.beat,
+    beatCount: current.index,
     error,
   };
 }

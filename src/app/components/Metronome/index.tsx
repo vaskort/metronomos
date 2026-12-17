@@ -9,17 +9,30 @@ import {
   MinusOutlined,
   PlusOutlined,
 } from '@ant-design/icons';
-import { MIN_BPM, MAX_BPM, COLOURS, INITIAL_VOLUME } from '@utils/constants';
+import {
+  MIN_BPM,
+  MAX_BPM,
+  INITIAL_VOLUME,
+  MIN_BEATS_PER_BAR,
+  MAX_BEATS_PER_BAR,
+} from '@utils/constants';
 import { loadSettings, saveSettings } from '@utils/settings';
 import { tempoName } from '@utils/tempo';
 import { trackEvent } from '@app/analytics';
-import type { SoundName } from '@audio/types';
+import type { BeatLevel, SoundName } from '@audio/types';
 import SoundSelector from '@components/SoundSelector';
-import VisualFeedback from '@components/VisualFeedback/VisualFeedback';
+import BeatDots from '@components/BeatDots/BeatDots';
+import RhythmControls from '@components/RhythmControls/RhythmControls';
 import VolumeControl from '@components/VolumeControl/VolumeControl';
 
 /** Taps further apart than this start a new measurement. */
 const TAP_TIMEOUT_MS = 2000;
+/** What pressing a beat dot turns it into. */
+const NEXT_LEVEL: Record<BeatLevel, BeatLevel> = {
+  normal: 'accent',
+  accent: 'mute',
+  mute: 'normal',
+};
 /** Shift + arrow step. */
 const BIG_STEP = 5;
 
@@ -33,6 +46,8 @@ const Metronome = ({ onToggleLegend }: MetronomeProps) => {
   const [saved] = useState(loadSettings);
   const [inputBpm, setInputBpm] = useState(saved.bpm);
   const [sound, setSound] = useState<SoundName>(saved.sound);
+  const [pattern, setPattern] = useState(saved.pattern);
+  const [subdivision, setSubdivision] = useState(saved.subdivision);
   const [visualFeedback, setVisualFeedback] = useState(saved.visualFeedback);
   const {
     isPlaying,
@@ -40,21 +55,19 @@ const Metronome = ({ onToggleLegend }: MetronomeProps) => {
     updateBpm,
     updateSound,
     updateVolume,
+    updateRhythm,
     volume,
-    beatIndex,
+    beat,
+    beatCount,
     error,
   } = useMetronome({
     bpm: saved.bpm,
     volume: saved.volume,
     sound: saved.sound,
+    rhythm: { pattern: saved.pattern, subdivision: saved.subdivision },
   });
   const tapTimes = useRef<number[]>([]);
   const [messageApi, contextHolder] = message.useMessage();
-
-  // beatIndex is -1 until the first beat lands, so the +1 keeps the resting
-  // circle on the primary colour and lets the first beat flip it — matching
-  // the desktop app, which seeded the colour and toggled from there.
-  const color = (beatIndex + 1) % 2 === 0 ? COLOURS.PRIMARY : COLOURS.SECONDARY;
 
   // Mirrors inputBpm so the +/- buttons read the live tempo. Reading the state
   // variable instead means several clicks inside one render batch all see the
@@ -62,8 +75,56 @@ const Metronome = ({ onToggleLegend }: MetronomeProps) => {
   const bpmRef = useRef(saved.bpm);
 
   useEffect(() => {
-    saveSettings({ bpm: inputBpm, sound, volume, visualFeedback });
-  }, [inputBpm, sound, volume, visualFeedback]);
+    saveSettings({
+      bpm: inputBpm,
+      sound,
+      volume,
+      pattern,
+      subdivision,
+      visualFeedback,
+    });
+  }, [inputBpm, sound, volume, pattern, subdivision, visualFeedback]);
+
+  // The engine is told from the handlers, not from an effect, so a change is
+  // heard on the very next click rather than a render later.
+  // Mirrored in a ref for the same reason as bpmRef: rapid presses inside one
+  // render batch must each build on the last, not on a stale render.
+  const rhythmRef = useRef({ pattern, subdivision });
+
+  const applyRhythm = useCallback(
+    (nextPattern: BeatLevel[], nextSubdivision: number) => {
+      rhythmRef.current = {
+        pattern: nextPattern,
+        subdivision: nextSubdivision,
+      };
+      setPattern(nextPattern);
+      setSubdivision(nextSubdivision);
+      updateRhythm({ pattern: nextPattern, subdivision: nextSubdivision });
+    },
+    [updateRhythm]
+  );
+
+  const handleBeatsPerBarStep = (delta: number) => {
+    const count = Math.min(
+      Math.max(rhythmRef.current.pattern.length + delta, MIN_BEATS_PER_BAR),
+      MAX_BEATS_PER_BAR
+    );
+    // Existing beats keep their levels; new ones arrive as normal beats.
+    const next = Array.from(
+      { length: count },
+      (_, beatNumber): BeatLevel =>
+        rhythmRef.current.pattern[beatNumber] ?? 'normal'
+    );
+    applyRhythm(next, rhythmRef.current.subdivision);
+  };
+
+  const handleCycleBeat = (beatNumber: number) =>
+    applyRhythm(
+      rhythmRef.current.pattern.map((level, index) =>
+        index === beatNumber ? NEXT_LEVEL[level] : level
+      ),
+      rhythmRef.current.subdivision
+    );
 
   const handleInputBpmChange = useCallback(
     (value: number | null) => {
@@ -90,9 +151,15 @@ const Metronome = ({ onToggleLegend }: MetronomeProps) => {
   );
 
   const handleToggle = useCallback(() => {
-    if (!isPlaying) trackEvent('metronome_start', { bpm: bpmRef.current });
+    if (!isPlaying) {
+      trackEvent('metronome_start', {
+        bpm: bpmRef.current,
+        beats_per_bar: pattern.length,
+        subdivision,
+      });
+    }
     void togglePlaying();
-  }, [isPlaying, togglePlaying]);
+  }, [isPlaying, togglePlaying, pattern.length, subdivision]);
 
   const handleTapTempo = useCallback(() => {
     const now = performance.now();
@@ -165,10 +232,12 @@ const Metronome = ({ onToggleLegend }: MetronomeProps) => {
   return (
     <>
       {contextHolder}
-      <VisualFeedback
-        color={color}
-        visualFeedback={visualFeedback}
-        isPlaying={isPlaying}
+      <BeatDots
+        pattern={pattern}
+        activeBeat={isPlaying ? beat : -1}
+        beatCount={beatCount}
+        animate={visualFeedback}
+        onCycle={handleCycleBeat}
       />
       <div className="bpm-hero">
         <InputNumber
@@ -247,6 +316,16 @@ const Metronome = ({ onToggleLegend }: MetronomeProps) => {
       </Row>
       <div className="settings">
         <Row gutter={[16, 16]} align="middle">
+          <Col span={24}>
+            <RhythmControls
+              beatsPerBar={pattern.length}
+              subdivision={subdivision}
+              onBeatsPerBarStep={handleBeatsPerBarStep}
+              onSubdivisionChange={(value) =>
+                applyRhythm(rhythmRef.current.pattern, value)
+              }
+            />
+          </Col>
           <Col xs={24} sm={12}>
             <SoundSelector value={sound} onSoundChange={handleSoundChange} />
           </Col>
